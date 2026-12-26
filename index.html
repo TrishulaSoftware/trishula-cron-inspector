@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Trishula Cron Inspector — Schedule Parser &amp; Timeline</title>
+  <style>
+    :root { --bg:#070b14; --card:#151e2e; --border:#1f2b3e; --accent:#f59e0b; --text:#f3f4f6; --muted:#9ca3af; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,monospace; padding:24px; max-width:950px; margin:0 auto; }
+    header { border-bottom:1px solid var(--border); padding-bottom:14px; margin-bottom:20px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; }
+    h1 { font-size:1.35rem; color:var(--accent); }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:8px; padding:16px; margin-bottom:16px; display:flex; flex-direction:column; gap:10px; }
+    input { background:#080d16; border:1px solid #2d3748; color:var(--text); border-radius:6px; padding:10px; font-family:monospace; font-size:1.05rem; text-align:center; letter-spacing:0.08em; }
+    .chips { display:flex; flex-wrap:wrap; gap:6px; }
+    .chip { background:#1f2937; border:1px solid #374151; color:#d1d5db; font-size:0.74rem; padding:4px 9px; border-radius:4px; cursor:pointer; }
+    .chip:hover { border-color:var(--accent); color:var(--accent); }
+    ul { list-style:none; display:flex; flex-direction:column; gap:6px; font-size:0.84rem; }
+    li { background:#080d16; border:1px solid #1f2b3e; padding:8px 12px; border-radius:6px; display:flex; justify-content:space-between; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>⏱ Trishula Cron Inspector</h1>
+      <div style="font-size:0.8rem;color:var(--muted);">5-field cron expression parser &amp; next-10-runs calculator</div>
+    </div>
+    <div class="chips">
+      <div class="chip" onclick="setCron('*/5 * * * *')">Every 5m</div>
+      <div class="chip" onclick="setCron('0 * * * *')">Hourly</div>
+      <div class="chip" onclick="setCron('0 9 * * 1-5')">Weekdays 9 AM</div>
+      <div class="chip" onclick="setCron('0 0 1 * *')">Monthly</div>
+    </div>
+  </header>
+
+  <div class="card">
+    <input type="text" id="cronIn" value="*/15 * * * *">
+    <div id="desc" style="color:var(--accent);font-weight:700;text-align:center;font-size:0.9rem;"></div>
+  </div>
+
+  <div class="card">
+    <div style="font-size:0.75rem;color:var(--muted);text-transform:uppercase;font-weight:700;">Next 10 Scheduled Runs (Local Time)</div>
+    <ul id="runs"></ul>
+  </div>
+
+  <script>
+    function setCron(c) { document.getElementById('cronIn').value = c; update(); }
+    function matchField(field, val, min, max) {
+      if (field === '*') return true;
+      return field.split(',').some(part => {
+        if (part.includes('/')) {
+          const [range, stepStr] = part.split('/');
+          const step = parseInt(stepStr);
+          if (!step || step < 1) return false;
+          if (range === '*') return (val - min) % step === 0;
+          const [a, b] = range.split('-').map(Number);
+          return val >= a && val <= (b ?? max) && (val - a) % step === 0;
+        }
+        if (part.includes('-')) {
+          const [a, b] = part.split('-').map(Number);
+          return val >= a && val <= b;
+        }
+        return parseInt(part) === val;
+      });
+    }
+    function update() {
+      const parts = document.getElementById('cronIn').value.trim().split(/\s+/);
+      const desc = document.getElementById('desc');
+      const ul = document.getElementById('runs');
+      if (parts.length !== 5) {
+        desc.textContent = 'Invalid: expected 5 fields (min hour dom month dow)';
+        ul.innerHTML = ''; return;
+      }
+      const [mF, hF, dF, moF, wF] = parts;
+      desc.textContent = `Minute: ${mF} | Hour: ${hF} | Day: ${dF} | Month: ${moF} | Weekday: ${wF}`;
+      const list = [];
+      const cur = new Date();
+      cur.setSeconds(0, 0);
+      cur.setMinutes(cur.getMinutes() + 1);
+      let guard = 0;
+      while (list.length < 10 && guard < 100000) {
+        guard++;
+        if (matchField(mF, cur.getMinutes(), 0, 59) &&
+            matchField(hF, cur.getHours(), 0, 23) &&
+            matchField(dF, cur.getDate(), 1, 31) &&
+            matchField(moF, cur.getMonth() + 1, 1, 12) &&
+            matchField(wF, cur.getDay(), 0, 6)) {
+          list.push(new Date(cur));
+        }
+        cur.setMinutes(cur.getMinutes() + 1);
+      }
+      ul.innerHTML = list.map((d, i) => `<li><span>#${i+1}</span><span>${d.toLocaleString()}</span></li>`).join('');
+    }
+    document.getElementById('cronIn').addEventListener('input', update);
+    update();
+  </script>
+</body>
+</html>
